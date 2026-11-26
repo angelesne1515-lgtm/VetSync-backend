@@ -113,3 +113,44 @@ export const updateOwner = async (req, res) => {
     });
   }
 };
+
+export const deleteOwner = async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({
+        ok: false,
+        message: 'El ID del propietario debe ser un número entero válido',
+      });
+    }
+
+    const result = await pool.query('DELETE FROM owners WHERE id = $1 RETURNING *', [id]);
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({
+        ok: false,
+        message: 'Propietario no encontrado',
+      });
+    }
+
+    return res.status(200).json({
+      ok: true,
+      message: 'Propietario eliminado correctamente',
+      data: result.rows[0],
+    });
+  } catch (error) {
+    if (error.code === '23503') {
+      return res.status(409).json({
+        ok: false,
+        message: 'No se puede eliminar el propietario porque tiene mascotas registradas',
+      });
+    }
+
+    console.error('Error al eliminar propietario:', error);
+    return res.status(500).json({
+      ok: false,
+      message: 'Error interno al eliminar propietario',
+    });
+  }
+};
