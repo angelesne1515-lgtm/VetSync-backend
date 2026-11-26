@@ -3,6 +3,8 @@ import { pool } from './config/db.js';
 import petsRoutes from './routes/pets.routes.js';
 import authRoutes from './routes/auth.routes.js';
 import rolesRoutes from './routes/roles.routes.js';
+import ownersRoutes from './routes/owners.routes.js';
+import appointmentsRoutes from './routes/appointments.routes.js'; 
 
 const app = express();
 app.use(express.json());
@@ -26,6 +28,8 @@ app.get('/api/health', async (req, res) => {
 app.use('/api/pets', petsRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/roles', rolesRoutes);
+app.use('/api/owners', ownersRoutes);
+app.use('/api/appointments', appointmentsRoutes);
 
 app.listen(PORT, () => {
   console.log(`Servidor corriendo en http://localhost:${PORT}`);
