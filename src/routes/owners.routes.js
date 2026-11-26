@@ -1,8 +1,8 @@
 import { Router } from 'express';
-import { getOwners, createOwner } from '../controllers/owners.controller.js';
+import { getOwners, createOwner, updateOwner } from '../controllers/owners.controller.js';
 import { verifyToken, requireRole } from '../middlewares/auth.middleware.js';
 import { validateBody } from '../middlewares/validate.middleware.js';
-import { createOwnerSchema } from '../validators/owner.validator.js';
+import { createOwnerSchema, updateOwnerSchema } from '../validators/owner.validator.js';
 
 const router = Router();
 
@@ -13,6 +13,14 @@ router.post(
   requireRole('master', 'admin', 'receptionist'),
   validateBody(createOwnerSchema),
   createOwner
+);
+
+router.patch(
+  '/:id',
+  verifyToken,
+  requireRole('master', 'admin', 'receptionist'),
+  validateBody(updateOwnerSchema),
+  updateOwner
 );
 
 export default router;
