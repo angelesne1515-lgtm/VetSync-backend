@@ -1,156 +1,86 @@
-import { pool } from '../config/db.js';
+import { prisma } from '../config/prisma.js';
+import { HttpError } from '../utils/http-error.js';
+
+const assertUnique = async ({ dni, email }, excludeId) => {
+  if (dni) {
+    const found = await prisma.owners.findUnique({ where: { dni } });
+    if (found && found.id !== excludeId) {
+      throw new HttpError(409, 'Ya existe un propietario con ese DNI');
+    }
+  }
+  if (email) {
+    const found = await prisma.owners.findUnique({ where: { email } });
+    if (found && found.id !== excludeId) {
+      throw new HttpError(409, 'Ya existe un propietario con ese correo');
+    }
+  }
+};
 
 export const getOwners = async (req, res) => {
-  try {
-    const result = await pool.query('SELECT * FROM owners ORDER BY id DESC');
-    return res.status(200).json({
-      ok: true,
-      count: result.rowCount,
-      data: result.rows,
-    });
-  } catch (error) {
-    console.error('Error al obtener propietarios:', error);
-    return res.status(500).json({
-      ok: false,
-      message: 'Error interno al obtener propietarios',
-    });
-  }
+  const owners = await prisma.owners.findMany({ orderBy: { id: 'desc' } });
+  res.status(200).json({ ok: true, count: owners.length, data: owners });
+};
+
+export const getOwnerById = async (req, res) => {
+  const owner = await prisma.owners.findUnique({
+    where: { id: req.params.id },
+    include: { pets: { orderBy: { id: 'asc' } } },
+  });
+  if (!owner) throw new HttpError(404, 'Propietario no encontrado');
+  res.status(200).json({ ok: true, data: owner });
 };
 
 export const createOwner = async (req, res) => {
-  try {
-    const { first_name, last_name, dni, phone_number, email, address } = req.body;
+  await assertUnique(req.body);
+  const owner = await prisma.owners.create({ data: req.body });
 
-    const result = await pool.query(
-      `INSERT INTO owners (first_name, last_name, dni, phone_number, email, address)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING *`,
-      [first_name, last_name, dni, phone_number, email ?? null, address ?? null]
-    );
-
-    return res.status(201).json({
-      ok: true,
-      message: 'Propietario registrado correctamente',
-      data: result.rows[0],
-    });
-  } catch (error) {
-    console.error('Error al crear propietario:', error);
-
-    if (error.code === '23505') {
-      return res.status(409).json({
-        ok: false,
-        message: 'Ya existe un propietario con ese DNI',
-      });
-    }
-
-    return res.status(500).json({
-      ok: false,
-      message: 'Error interno al registrar propietario',
-    });
-  }
+  res.status(201).json({
+    ok: true,
+    message: 'Propietario registrado correctamente',
+    data: owner,
+  });
 };
 
 export const updateOwner = async (req, res) => {
-  try {
-    const id = Number(req.params.id);
+  const { id } = req.params;
 
-    if (!Number.isInteger(id) || id <= 0) {
-      return res.status(400).json({
-        ok: false,
-        message: 'El ID del propietario debe ser un número entero válido',
-      });
-    }
+  const current = await prisma.owners.findUnique({ where: { id } });
+  if (!current) throw new HttpError(404, 'Propietario no encontrado');
 
-    const { first_name, last_name, dni, phone_number, email, address } = req.body;
+  await assertUnique(req.body, id);
+  const owner = await prisma.owners.update({
+    where: { id },
+    data: { ...req.body, updated_at: new Date() },
+  });
 
-    const result = await pool.query(
-      `UPDATE owners
-       SET
-         first_name   = COALESCE($1, first_name),
-         last_name    = COALESCE($2, last_name),
-         dni          = COALESCE($3, dni),
-         phone_number = COALESCE($4, phone_number),
-         email        = COALESCE($5, email),
-         address      = COALESCE($6, address)
-       WHERE id = $7
-       RETURNING *`,
-      [
-        first_name ?? null,
-        last_name ?? null,
-        dni ?? null,
-        phone_number ?? null,
-        email ?? null,
-        address ?? null,
-        id,
-      ]
-    );
-
-    if (result.rowCount === 0) {
-      return res.status(404).json({
-        ok: false,
-        message: 'Propietario no encontrado',
-      });
-    }
-
-    return res.status(200).json({
-      ok: true,
-      message: 'Propietario actualizado correctamente',
-      data: result.rows[0],
-    });
-  } catch (error) {
-    console.error('Error al actualizar propietario:', error);
-
-    if (error.code === '23505') {
-      return res.status(409).json({
-        ok: false,
-        message: 'Ya existe otro propietario con ese DNI',
-      });
-    }
-
-    return res.status(500).json({
-      ok: false,
-      message: 'Error interno al actualizar propietario',
-    });
-  }
+  res.status(200).json({
+    ok: true,
+    message: 'Propietario actualizado correctamente',
+    data: owner,
+  });
 };
 
 export const deleteOwner = async (req, res) => {
-  try {
-    const id = Number(req.params.id);
+  const { id } = req.params;
 
-    if (!Number.isInteger(id) || id <= 0) {
-      return res.status(400).json({
-        ok: false,
-        message: 'El ID del propietario debe ser un número entero válido',
-      });
-    }
+  const current = await prisma.owners.findUnique({
+    where: { id },
+    include: { _count: { select: { pets: true, invoices: true } } },
+  });
+  if (!current) throw new HttpError(404, 'Propietario no encontrado');
 
-    const result = await pool.query('DELETE FROM owners WHERE id = $1 RETURNING *', [id]);
-
-    if (result.rowCount === 0) {
-      return res.status(404).json({
-        ok: false,
-        message: 'Propietario no encontrado',
-      });
-    }
-
-    return res.status(200).json({
-      ok: true,
-      message: 'Propietario eliminado correctamente',
-      data: result.rows[0],
-    });
-  } catch (error) {
-    if (error.code === '23503') {
-      return res.status(409).json({
-        ok: false,
-        message: 'No se puede eliminar el propietario porque tiene mascotas registradas',
-      });
-    }
-
-    console.error('Error al eliminar propietario:', error);
-    return res.status(500).json({
-      ok: false,
-      message: 'Error interno al eliminar propietario',
-    });
+  if (current._count.pets > 0 || current._count.invoices > 0) {
+    throw new HttpError(
+      409,
+      'No se puede eliminar el propietario porque tiene mascotas o facturas registradas'
+    );
   }
+
+  const owner = await prisma.owners.delete({ where: { id } });
+
+  res.status(200).json({
+    ok: true,
+    message: 'Propietario eliminado correctamente',
+    data: owner,
+  });
 };

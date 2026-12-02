@@ -1,0 +1,231 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model appointments {
+  id               Int              @id @default(autoincrement())
+  pet_id           Int
+  vet_id           Int
+  appointment_date DateTime         @db.Date
+  time_slot        DateTime         @db.Time(6)
+  reason           String           @db.VarChar(250)
+  status           app_status       @default(pending)
+  created_at       DateTime         @default(now()) @db.Timestamp(6)
+  updated_at       DateTime         @default(now()) @db.Timestamp(6)
+  pets             pets             @relation(fields: [pet_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  veterinarians    veterinarians    @relation(fields: [vet_id], references: [id], onUpdate: NoAction)
+  medical_records  medical_records?
+}
+
+model currency_rates {
+  id         Int        @id @default(autoincrement())
+  rate_date  DateTime   @db.Date
+  rate_ves   Decimal    @db.Decimal(18, 4)
+  rate_cop   Decimal    @db.Decimal(18, 2)
+  created_at DateTime   @default(now()) @db.Timestamp(6)
+  updated_at DateTime   @default(now()) @db.Timestamp(6)
+  invoices   invoices[]
+}
+
+model doctor_schedules {
+  id            Int           @id @default(autoincrement())
+  vet_id        Int
+  day_of_week   days_enum
+  start_time    DateTime      @db.Time(6)
+  end_time      DateTime      @db.Time(6)
+  created_at    DateTime      @default(now()) @db.Timestamp(6)
+  updated_at    DateTime      @default(now()) @db.Timestamp(6)
+  veterinarians veterinarians @relation(fields: [vet_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model incedent_reports {
+  id          Int       @id @default(autoincrement())
+  user_id     Int
+  reason      String    @db.VarChar(150)
+  details     String?
+  is_resolved Boolean   @default(false)
+  created_at  DateTime  @default(now()) @db.Timestamp(6)
+  update_at   DateTime? @db.Timestamp(6)
+  users       users     @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model invoice_details {
+  id                Int               @id @default(autoincrement())
+  invoice_id        Int
+  item_id           Int
+  line_number       Int
+  quantity          Int
+  unit_price_usd    Decimal           @db.Decimal(10, 2)
+  subtotal_usd      Decimal           @db.Decimal(10, 2)
+  created_at        DateTime          @default(now()) @db.Timestamp(6)
+  updated_at        DateTime          @default(now()) @db.Timestamp(6)
+  invoices          invoices          @relation(fields: [invoice_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  products_services products_services @relation(fields: [item_id], references: [id], onUpdate: NoAction)
+}
+
+model invoices {
+  id                  Int               @id @default(autoincrement())
+  owner_id            Int
+  currency_rate_id    Int
+  total_usd           Decimal           @db.Decimal(18, 2)
+  payment_currency    currency_enum
+  total_paid_currency Decimal           @db.Decimal(12, 2)
+  payment_status      payment_status    @default(unpaid)
+  created_at          DateTime          @default(now()) @db.Timestamp(6)
+  updated_at          DateTime          @default(now()) @db.Timestamp(6)
+  invoice_details     invoice_details[]
+  currency_rates      currency_rates    @relation(fields: [currency_rate_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  owners              owners            @relation(fields: [owner_id], references: [id], onUpdate: NoAction)
+}
+
+model medical_records {
+  id              Int          @id @default(autoincrement())
+  appointment_id  Int          @unique
+  diagnosis       String
+  treatment       String
+  applied_vaccine String?      @db.VarChar(100)
+  booster_date    DateTime?    @db.Date
+  created_at      DateTime     @default(now()) @db.Timestamp(6)
+  updated_at      DateTime     @default(now()) @db.Timestamp(6)
+  appointments    appointments @relation(fields: [appointment_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model owners {
+  id           Int        @id @default(autoincrement())
+  first_name   String     @db.VarChar(100)
+  last_name    String     @db.VarChar(100)
+  dni          String     @unique @db.VarChar(20)
+  phone_number String     @db.VarChar(20)
+  email        String     @unique @db.VarChar(100)
+  address      String     @db.VarChar(250)
+  created_at   DateTime   @default(now()) @db.Timestamp(6)
+  updated_at   DateTime   @default(now()) @db.Timestamp(6)
+  invoices     invoices[]
+  pets         pets[]
+}
+
+model pets {
+  id           Int            @id @default(autoincrement())
+  owner_id     Int
+  name         String         @db.VarChar(50)
+  species      String         @db.VarChar(50)
+  breed        String?        @db.VarChar(50)
+  birth_date   DateTime?      @db.Date
+  weight       Decimal?       @db.Decimal(5, 2)
+  gender       gender_enum
+  is_exotic    Boolean        @default(false)
+  created_at   DateTime       @default(now()) @db.Timestamp(6)
+  updated_at   DateTime       @default(now()) @db.Timestamp(6)
+  appointments appointments[]
+  owners       owners         @relation(fields: [owner_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model products_services {
+  id              Int               @id @default(autoincrement())
+  name            String            @db.VarChar(100)
+  item_type       item_type
+  stock           Int               @default(0)
+  unit_price_usd  Decimal           @db.Decimal(10, 2)
+  created_at      DateTime          @default(now()) @db.Timestamp(6)
+  updated_at      DateTime          @default(now()) @db.Timestamp(6)
+  invoice_details invoice_details[]
+}
+
+model roles {
+  id          Int      @id @default(autoincrement())
+  name        String   @db.VarChar(50)
+  description String   @db.VarChar(150)
+  is_active   Boolean  @default(true)
+  created_at  DateTime @default(now()) @db.Timestamp(6)
+  updated_at  DateTime @default(now()) @db.Timestamp(6)
+  users       users[]
+}
+
+model users {
+  id               Int                @id @default(autoincrement())
+  roles_id         Int
+  first_name       String             @db.VarChar(100)
+  last_name        String             @db.VarChar(100)
+  email            String             @unique @db.VarChar(100)
+  password         String             @db.VarChar(255)
+  phone_number     String?            @db.VarChar(20)
+  status           user_status        @default(active)
+  last_login       DateTime?          @db.Timestamp(6)
+  created_at       DateTime           @default(now()) @db.Timestamp(6)
+  updated_at       DateTime           @default(now()) @db.Timestamp(6)
+  incedent_reports incedent_reports[]
+  roles            roles              @relation(fields: [roles_id], references: [id], onUpdate: NoAction)
+  veterinarians    veterinarians?
+}
+
+model veterinarians {
+  id                   Int                @id @default(autoincrement())
+  user_id              Int                @unique
+  professional_license String             @unique @db.VarChar(50)
+  specialty            String?            @db.VarChar(100)
+  created_at           DateTime           @default(now()) @db.Timestamp(6)
+  updated_at           DateTime           @default(now()) @db.Timestamp(6)
+  appointments         appointments[]
+  doctor_schedules     doctor_schedules[]
+  users                users              @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+enum app_status {
+  pending
+  in_progress
+  completed
+  cancelled
+}
+
+enum currency_enum {
+  USD
+  VES
+  COP
+}
+
+enum days_enum {
+  monday
+  tuesday
+  wednesday
+  thursday
+  friday
+  saturday
+  sunday
+}
+
+enum gender_enum {
+  male
+  female
+}
+
+enum item_type {
+  service
+  medication
+  supply
+}
+
+enum payment_status {
+  unpaid
+  partially_paid
+  paid
+  void
+}
+
+enum role_enum {
+  admin
+  receptionist
+  veterinarian
+  master
+}
+
+enum user_status {
+  active
+  inactive
+  blocked
+  suspended
+}

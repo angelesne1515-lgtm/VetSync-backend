@@ -1,188 +1,132 @@
-import { pool } from '../config/db.js';
+import { prisma } from '../config/prisma.js';
+import { HttpError } from '../utils/http-error.js';
+import { toDate, formatDate, formatTime } from '../utils/format.js';
+
+const NOT_FOUND = 'Expediente médico no encontrado';
+
+const toData = ({ booster_date, applied_vaccine, ...rest }) => ({
+  ...rest,
+  ...(applied_vaccine !== undefined && { applied_vaccine: applied_vaccine || null }),
+  ...(booster_date !== undefined && { booster_date: booster_date ? toDate(booster_date) : null }),
+});
+
+const serialize = (record) => ({
+  ...record,
+  booster_date: formatDate(record.booster_date),
+});
 
 export const getMedicalRecords = async (req, res) => {
-  try {
-    const { pet_id, appointment_id } = req.query;
-    const conditions = [];
-    const values = [];
+  const { pet_id, appointment_id } = req.validatedQuery;
 
-    if (pet_id) {
-      values.push(Number(pet_id));
-      conditions.push(`a.pet_id = $${values.length}`);
-    }
+  const records = await prisma.medical_records.findMany({
+    where: {
+      ...(appointment_id && { appointment_id }),
+      ...(pet_id && { appointments: { pet_id } }),
+    },
+    include: {
+      appointments: {
+        select: {
+          appointment_date: true,
+          time_slot: true,
+          status: true,
+          pets: {
+            select: {
+              id: true,
+              name: true,
+              species: true,
+              owners: { select: { id: true, first_name: true, last_name: true } },
+            },
+          },
+        },
+      },
+    },
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+  });
 
-    if (appointment_id) {
-      values.push(Number(appointment_id));
-      conditions.push(`mr.appointment_id = $${values.length}`);
-    }
-
-    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
-
-    const { rows } = await pool.query(
-      `SELECT
-         mr.id,
-         mr.appointment_id,
-         mr.diagnosis,
-         mr.treatment,
-         mr.applied_vaccine,
-         mr.booster_date,
-         mr.created_at,
-         mr.updated_at,
-         a.appointment_date,
-         a.time_slot,
-         a.status AS appointment_status,
-         p.id AS pet_id,
-         p.name AS pet_name,
-         p.species,
-         o.id AS owner_id,
-         o.first_name AS owner_first_name,
-         o.last_name AS owner_last_name
-       FROM public.medical_records mr
-       JOIN public.appointments a ON a.id = mr.appointment_id
-       JOIN public.pets p ON p.id = a.pet_id
-       JOIN public.owners o ON o.id = p.owner_id
-       ${whereClause}
-       ORDER BY mr.created_at DESC, mr.id DESC`,
-      values
-    );
-
-    return res.status(200).json({ ok: true, data: rows });
-  } catch (error) {
-    console.error('Error al obtener expedientes médicos:', error);
-    return res.status(500).json({ ok: false, message: 'Error interno del servidor' });
-  }
+  res.status(200).json({
+    ok: true,
+    data: records.map(({ appointments: a, ...record }) => ({
+      ...serialize(record),
+      appointment_date: formatDate(a.appointment_date),
+      time_slot: formatTime(a.time_slot),
+      appointment_status: a.status,
+      pet_id: a.pets.id,
+      pet_name: a.pets.name,
+      species: a.pets.species,
+      owner_id: a.pets.owners.id,
+      owner_first_name: a.pets.owners.first_name,
+      owner_last_name: a.pets.owners.last_name,
+    })),
+  });
 };
 
 export const getMedicalRecordById = async (req, res) => {
-  try {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id) || id <= 0) {
-      return res.status(400).json({ ok: false, message: 'ID de expediente inválido' });
-    }
+  const record = await prisma.medical_records.findUnique({
+    where: { id: req.params.id },
+    include: {
+      appointments: {
+        select: {
+          pet_id: true,
+          vet_id: true,
+          appointment_date: true,
+          time_slot: true,
+          pets: { select: { name: true } },
+        },
+      },
+    },
+  });
+  if (!record) throw new HttpError(404, NOT_FOUND);
 
-    const { rows } = await pool.query(
-      `SELECT
-         mr.*,
-         a.pet_id,
-         a.vet_id,
-         a.appointment_date,
-         a.time_slot,
-         p.name AS pet_name
-       FROM public.medical_records mr
-       JOIN public.appointments a ON a.id = mr.appointment_id
-       JOIN public.pets p ON p.id = a.pet_id
-       WHERE mr.id = $1`,
-      [id]
-    );
-
-    if (rows.length === 0) {
-      return res.status(404).json({ ok: false, message: 'Expediente médico no encontrado' });
-    }
-
-    return res.status(200).json({ ok: true, data: rows[0] });
-  } catch (error) {
-    console.error('Error al obtener expediente médico:', error);
-    return res.status(500).json({ ok: false, message: 'Error interno del servidor' });
-  }
+  const { appointments: a, ...rest } = record;
+  res.status(200).json({
+    ok: true,
+    data: {
+      ...serialize(rest),
+      pet_id: a.pet_id,
+      vet_id: a.vet_id,
+      appointment_date: formatDate(a.appointment_date),
+      time_slot: formatTime(a.time_slot),
+      pet_name: a.pets.name,
+    },
+  });
 };
 
 export const createMedicalRecord = async (req, res) => {
-  try {
-    const { appointment_id, diagnosis, treatment, applied_vaccine = null, booster_date = null } =
-      req.validatedBody ?? req.body;
+  const { appointment_id } = req.body;
 
-    const appointmentCheck = await pool.query(
-      'SELECT id FROM public.appointments WHERE id = $1',
-      [appointment_id]
-    );
-
-    if (appointmentCheck.rows.length === 0) {
-      return res.status(404).json({ ok: false, message: 'La cita indicada no existe' });
-    }
-
-    const { rows } = await pool.query(
-      `INSERT INTO public.medical_records
-         (appointment_id, diagnosis, treatment, applied_vaccine, booster_date)
-       VALUES ($1, $2, $3, $4, $5)
-       RETURNING *`,
-      [appointment_id, diagnosis, treatment, applied_vaccine || null, booster_date || null]
-    );
-
-    return res.status(201).json({ ok: true, data: rows[0] });
-  } catch (error) {
-    if (error.code === '23505') {
-      return res.status(409).json({
-        ok: false,
-        message: 'Ya existe un expediente médico registrado para esa cita',
-      });
-    }
-    console.error('Error al crear expediente médico:', error);
-    return res.status(500).json({ ok: false, message: 'Error interno del servidor' });
+  const appointment = await prisma.appointments.findUnique({
+    where: { id: appointment_id },
+    select: { id: true, medical_records: { select: { id: true } } },
+  });
+  if (!appointment) throw new HttpError(404, 'La cita indicada no existe');
+  if (appointment.medical_records) {
+    throw new HttpError(409, 'Ya existe un expediente médico registrado para esa cita');
   }
+
+  const record = await prisma.medical_records.create({ data: toData(req.body) });
+  res.status(201).json({ ok: true, data: serialize(record) });
 };
 
 export const updateMedicalRecord = async (req, res) => {
-  try {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id) || id <= 0) {
-      return res.status(400).json({ ok: false, message: 'ID de expediente inválido' });
-    }
+  const { id } = req.params;
 
-    const body = req.validatedBody ?? req.body;
-    const fields = [];
-    const values = [];
+  const current = await prisma.medical_records.findUnique({ where: { id }, select: { id: true } });
+  if (!current) throw new HttpError(404, NOT_FOUND);
 
-    for (const key of ['diagnosis', 'treatment', 'applied_vaccine', 'booster_date']) {
-      if (Object.prototype.hasOwnProperty.call(body, key)) {
-        values.push(body[key] === '' ? null : body[key]);
-        fields.push(`${key} = $${values.length}`);
-      }
-    }
+  const record = await prisma.medical_records.update({
+    where: { id },
+    data: { ...toData(req.body), updated_at: new Date() },
+  });
 
-    if (fields.length === 0) {
-      return res.status(400).json({ ok: false, message: 'No hay campos para actualizar' });
-    }
-
-    values.push(id);
-
-    const { rows } = await pool.query(
-      `UPDATE public.medical_records
-       SET ${fields.join(', ')}, updated_at = CURRENT_TIMESTAMP
-       WHERE id = $${values.length}
-       RETURNING *`,
-      values
-    );
-
-    if (rows.length === 0) {
-      return res.status(404).json({ ok: false, message: 'Expediente médico no encontrado' });
-    }
-
-    return res.status(200).json({ ok: true, data: rows[0] });
-  } catch (error) {
-    console.error('Error al actualizar expediente médico:', error);
-    return res.status(500).json({ ok: false, message: 'Error interno del servidor' });
-  }
+  res.status(200).json({ ok: true, data: serialize(record) });
 };
 
 export const deleteMedicalRecord = async (req, res) => {
-  try {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id) || id <= 0) {
-      return res.status(400).json({ ok: false, message: 'ID de expediente inválido' });
-    }
+  const { id } = req.params;
 
-    const { rows } = await pool.query(
-      'DELETE FROM public.medical_records WHERE id = $1 RETURNING id',
-      [id]
-    );
+  const current = await prisma.medical_records.findUnique({ where: { id }, select: { id: true } });
+  if (!current) throw new HttpError(404, NOT_FOUND);
 
-    if (rows.length === 0) {
-      return res.status(404).json({ ok: false, message: 'Expediente médico no encontrado' });
-    }
-
-    return res.status(200).json({ ok: true, message: 'Expediente médico eliminado', id: rows[0].id });
-  } catch (error) {
-    console.error('Error al eliminar expediente médico:', error);
-    return res.status(500).json({ ok: false, message: 'Error interno del servidor' });
-  }
+  await prisma.medical_records.delete({ where: { id } });
+  res.status(200).json({ ok: true, message: 'Expediente médico eliminado', id });
 };

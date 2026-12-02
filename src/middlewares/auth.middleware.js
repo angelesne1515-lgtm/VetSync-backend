@@ -1,28 +1,37 @@
 import jwt from 'jsonwebtoken';
+import { env } from '../config/env.js';
 
-export const verifyToken = (req, res, next) => {
+const readToken = (req, allowQuery) => {
   const authHeader = req.headers.authorization;
+  if (authHeader?.startsWith('Bearer ')) return authHeader.slice(7);
+  // EventSource no permite enviar cabeceras, por eso SSE acepta ?token=
+  if (allowQuery && typeof req.query.token === 'string') return req.query.token;
+  return null;
+};
 
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+const buildVerifier = (allowQuery) => (req, res, next) => {
+  const token = readToken(req, allowQuery);
+
+  if (!token) {
     return res.status(401).json({
       ok: false,
       message: 'Token no proporcionado o formato inválido',
     });
   }
 
-  const token = authHeader.split(' ')[1];
-
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = decoded;
+    req.user = jwt.verify(token, env.JWT_SECRET);
     next();
-  } catch (error) {
+  } catch {
     return res.status(401).json({
       ok: false,
       message: 'Token inválido o expirado',
     });
   }
 };
+
+export const verifyToken = buildVerifier(false);
+export const verifyTokenForStream = buildVerifier(true);
 
 export const requireRole = (...allowedRoles) => (req, res, next) => {
   if (!req.user || !allowedRoles.includes(req.user.role)) {
@@ -34,3 +43,5 @@ export const requireRole = (...allowedRoles) => (req, res, next) => {
 
   next();
 };
+
+export const ALL_ROLES = ['master', 'admin', 'veterinarian', 'receptionist'];

@@ -1,24 +1,10 @@
-import { pool } from '../config/db.js';
+import { prisma } from '../config/prisma.js';
 
 export const getRoles = async (req, res) => {
-  try {
-    const query = `
-      SELECT id, name, description, is_active
-      FROM roles
-      ORDER BY id ASC;
-    `;
+  const roles = await prisma.roles.findMany({
+    select: { id: true, name: true, description: true, is_active: true },
+    orderBy: { id: 'asc' },
+  });
 
-    const result = await pool.query(query);
-
-    return res.status(200).json({
-      ok: true,
-      data: result.rows,
-    });
-  } catch (error) {
-    console.error('Error al obtener roles:', error.message);
-    return res.status(500).json({
-      ok: false,
-      message: 'Error interno al consultar los roles',
-    });
-  }
+  res.status(200).json({ ok: true, data: roles });
 };

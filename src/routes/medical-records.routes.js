@@ -6,50 +6,25 @@ import {
   updateMedicalRecord,
   deleteMedicalRecord,
 } from '../controllers/medical-records.controller.js';
-import { verifyToken, requireRole } from '../middlewares/auth.middleware.js';
-import { validateBody } from '../middlewares/validate.middleware.js';
+import { verifyToken, requireRole, ALL_ROLES } from '../middlewares/auth.middleware.js';
+import { validateBody, validateParams, validateQuery } from '../middlewares/validate.middleware.js';
 import {
   createMedicalRecordSchema,
   updateMedicalRecordSchema,
+  medicalRecordsQuerySchema,
 } from '../validators/medical-record.validator.js';
+import { idParamSchema } from '../validators/common.validator.js';
 
 const router = Router();
+const id = validateParams(idParamSchema);
+const clinical = requireRole('master', 'admin', 'veterinarian');
 
-router.get(
-  '/',
-  verifyToken,
-  requireRole('master', 'admin', 'veterinarian', 'receptionist'),
-  getMedicalRecords
-);
+router.use(verifyToken);
 
-router.get(
-  '/:id',
-  verifyToken,
-  requireRole('master', 'admin', 'veterinarian', 'receptionist'),
-  getMedicalRecordById
-);
-
-router.post(
-  '/',
-  verifyToken,
-  requireRole('master', 'admin', 'veterinarian'),
-  validateBody(createMedicalRecordSchema),
-  createMedicalRecord
-);
-
-router.patch(
-  '/:id',
-  verifyToken,
-  requireRole('master', 'admin', 'veterinarian'),
-  validateBody(updateMedicalRecordSchema),
-  updateMedicalRecord
-);
-
-router.delete(
-  '/:id',
-  verifyToken,
-  requireRole('master', 'admin'),
-  deleteMedicalRecord
-);
+router.get('/', requireRole(...ALL_ROLES), validateQuery(medicalRecordsQuerySchema), getMedicalRecords);
+router.get('/:id', requireRole(...ALL_ROLES), id, getMedicalRecordById);
+router.post('/', clinical, validateBody(createMedicalRecordSchema), createMedicalRecord);
+router.patch('/:id', clinical, id, validateBody(updateMedicalRecordSchema), updateMedicalRecord);
+router.delete('/:id', requireRole('master', 'admin'), id, deleteMedicalRecord);
 
 export default router;

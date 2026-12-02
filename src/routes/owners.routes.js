@@ -1,26 +1,25 @@
 import { Router } from 'express';
-import { getOwners, createOwner, updateOwner } from '../controllers/owners.controller.js';
-import { verifyToken, requireRole } from '../middlewares/auth.middleware.js';
-import { validateBody } from '../middlewares/validate.middleware.js';
+import {
+  getOwners,
+  getOwnerById,
+  createOwner,
+  updateOwner,
+  deleteOwner,
+} from '../controllers/owners.controller.js';
+import { verifyToken, requireRole, ALL_ROLES } from '../middlewares/auth.middleware.js';
+import { validateBody, validateParams } from '../middlewares/validate.middleware.js';
 import { createOwnerSchema, updateOwnerSchema } from '../validators/owner.validator.js';
+import { idParamSchema } from '../validators/common.validator.js';
 
 const router = Router();
+const id = validateParams(idParamSchema);
 
-router.get('/', verifyToken, requireRole('master', 'admin', 'veterinarian', 'receptionist'), getOwners);
-router.post(
-  '/',
-  verifyToken,
-  requireRole('master', 'admin', 'receptionist'),
-  validateBody(createOwnerSchema),
-  createOwner
-);
+router.use(verifyToken);
 
-router.patch(
-  '/:id',
-  verifyToken,
-  requireRole('master', 'admin', 'receptionist'),
-  validateBody(updateOwnerSchema),
-  updateOwner
-);
+router.get('/', requireRole(...ALL_ROLES), getOwners);
+router.get('/:id', requireRole(...ALL_ROLES), id, getOwnerById);
+router.post('/', requireRole('master', 'admin', 'receptionist'), validateBody(createOwnerSchema), createOwner);
+router.patch('/:id', requireRole('master', 'admin', 'receptionist'), id, validateBody(updateOwnerSchema), updateOwner);
+router.delete('/:id', requireRole('master', 'admin'), id, deleteOwner);
 
 export default router;

@@ -24,3 +24,7 @@ export const updateProductServiceSchema = z
   .refine((data) => Object.keys(data).length > 0, {
     message: 'Debes enviar al menos un campo para actualizar',
   });
+
+export const productsServicesQuerySchema = z.object({
+  item_type: itemTypeEnum.optional(),
+});
