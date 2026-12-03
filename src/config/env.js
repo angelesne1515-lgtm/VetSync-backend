@@ -8,6 +8,11 @@ const envSchema = z.object({
   JWT_EXPIRES_IN: z.string().default('8h'),
   CORS_ORIGIN: z.string().optional(),
   NODE_ENV: z.string().default('development'),
+  SMTP_HOST: z.string().min(1, 'SMTP_HOST es obligatorio'),
+  SMTP_PORT: z.coerce.number().int().positive().default(587),
+  SMTP_USER: z.string().min(1, 'SMTP_USER es obligatorio'),
+  SMTP_PASS: z.string().min(1, 'SMTP_PASS es obligatorio'),
+  MAIL_FROM: z.string().min(1, 'MAIL_FROM es obligatorio'),
 });
 
 const parsed = envSchema.safeParse(process.env);

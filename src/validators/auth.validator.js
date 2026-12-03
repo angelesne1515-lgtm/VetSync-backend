@@ -4,3 +4,7 @@ export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email('Correo electrónico inválido'),
   password: z.string().min(1, 'La contraseña es obligatoria'),
 });
+
+export const forgotPasswordSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Correo electrónico inválido'),
+});

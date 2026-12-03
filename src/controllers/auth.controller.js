@@ -3,6 +3,8 @@ import jwt from 'jsonwebtoken';
 import { prisma } from '../config/prisma.js';
 import { env } from '../config/env.js';
 import { HttpError } from '../utils/http-error.js';
+import { generateRandomPassword } from '../utils/password.js';
+import { sendNewPasswordEmail } from '../utils/mail.js';
 
 export const login = async (req, res) => {
   const { email, password } = req.body;
@@ -70,4 +72,33 @@ export const me = async (req, res) => {
 
   const { roles, ...rest } = user;
   res.status(200).json({ ok: true, data: { ...rest, role: roles.name } });
+};
+
+export const forgotPassword = async (req, res) => {
+  const { email } = req.body;
+
+  const user = await prisma.users.findUnique({ where: { email } });
+  if (!user) throw new HttpError(404, 'El email no existe');
+
+  const newPassword = generateRandomPassword();
+  const hashedPassword = await bcrypt.hash(newPassword, 10);
+
+  await prisma.users.update({
+    where: { id: user.id },
+    data: { password: hashedPassword, updated_at: new Date() },
+  });
+
+  try {
+    await sendNewPasswordEmail({ to: user.email, firstName: user.first_name, newPassword });
+  } catch (error) {
+    // Si el correo falla, se restaura la contraseña anterior para no dejar al usuario sin acceso.
+    await prisma.users.update({ where: { id: user.id }, data: { password: user.password } });
+    console.error('Error enviando el correo de recuperación:', error.message);
+    throw new HttpError(502, 'No se pudo enviar el correo. Intenta de nuevo más tarde');
+  }
+
+  res.status(200).json({
+    ok: true,
+    message: 'Se envió una nueva contraseña a tu correo electrónico',
+  });
 };
