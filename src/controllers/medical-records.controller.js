@@ -16,13 +16,7 @@ const serialize = (record) => ({
 });
 
 export const getMedicalRecords = async (req, res) => {
-  const { pet_id, appointment_id } = req.validatedQuery;
-
   const records = await prisma.medical_records.findMany({
-    where: {
-      ...(appointment_id && { appointment_id }),
-      ...(pet_id && { appointments: { pet_id } }),
-    },
     include: {
       appointments: {
         select: {

@@ -15,17 +15,11 @@ export const createInvoiceSchema = z.object({
     .int()
     .positive('currency_rate_id debe ser un entero positivo'),
   payment_currency: currencyEnum,
-  payment_status: paymentStatusEnum.optional(),
-  total_paid_currency: z.coerce
-    .number()
-    .min(0, 'total_paid_currency no puede ser negativo')
-    .optional(),
   items: z
     .array(invoiceItemSchema)
     .min(1, 'La factura debe incluir al menos un producto o servicio'),
 });
 
-export const updateInvoiceStatusSchema = z.object({
+export const updateInvoiceSchema = z.object({
   payment_status: paymentStatusEnum,
-  total_paid_currency: z.coerce.number().min(0).optional(),
 });

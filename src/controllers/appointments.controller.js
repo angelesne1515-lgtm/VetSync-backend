@@ -1,7 +1,6 @@
 import { prisma } from '../config/prisma.js';
 import { HttpError } from '../utils/http-error.js';
 import { toDate, toTime, formatDate, formatTime } from '../utils/format.js';
-import { broadcast } from '../sse/events.js';
 
 const includeRelations = {
   pets: {
@@ -104,13 +103,11 @@ export const createAppointment = async (req, res) => {
   );
 
   const appointment = await prisma.appointments.create({ data, include: includeRelations });
-  const payload = serialize(appointment);
-  broadcast('appointment.created', payload);
 
   res.status(201).json({
     ok: true,
     message: 'Cita registrada correctamente',
-    data: payload,
+    data: serialize(appointment),
   });
 };
 
@@ -131,39 +128,11 @@ export const updateAppointment = async (req, res) => {
     data: { ...data, updated_at: new Date() },
     include: includeRelations,
   });
-  const payload = serialize(appointment);
-  broadcast('appointment.updated', payload);
 
   res.status(200).json({
     ok: true,
     message: 'Cita actualizada correctamente',
-    data: payload,
-  });
-};
-
-export const updateAppointmentStatus = async (req, res) => {
-  const { id } = req.params;
-  const { status } = req.body;
-  const current = await findOrFail(id);
-
-  await assertNoConflict(
-    { ...current, status },
-    id,
-    'Conflicto de horario: ya existe otra cita activa para ese veterinario'
-  );
-
-  const appointment = await prisma.appointments.update({
-    where: { id },
-    data: { status, updated_at: new Date() },
-    include: includeRelations,
-  });
-  const payload = serialize(appointment);
-  broadcast('appointment.updated', payload);
-
-  res.status(200).json({
-    ok: true,
-    message: 'Estado de la cita actualizado correctamente',
-    data: payload,
+    data: serialize(appointment),
   });
 };
 
@@ -172,12 +141,10 @@ export const deleteAppointment = async (req, res) => {
   await findOrFail(id);
 
   const appointment = await prisma.appointments.delete({ where: { id } });
-  const payload = serialize(appointment);
-  broadcast('appointment.deleted', { id });
 
   res.status(200).json({
     ok: true,
     message: 'Cita eliminada correctamente',
-    data: payload,
+    data: serialize(appointment),
   });
 };

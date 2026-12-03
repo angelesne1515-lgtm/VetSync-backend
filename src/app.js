@@ -15,8 +15,6 @@ import appointmentsRoutes from './routes/appointments.routes.js';
 import medicalRecordsRoutes from './routes/medical-records.routes.js';
 import productsServicesRoutes from './routes/products-services.routes.js';
 import invoicesRoutes from './routes/invoices.routes.js';
-import reportsRoutes from './routes/reports.routes.js';
-import eventsRoutes from './routes/events.routes.js';
 import { notFound, errorHandler } from './middlewares/error.middleware.js';
 
 // Mensajes de validación de Zod en español.
@@ -46,8 +44,6 @@ app.use('/api/appointments', appointmentsRoutes);
 app.use('/api/medical-records', medicalRecordsRoutes);
 app.use('/api/products-services', productsServicesRoutes);
 app.use('/api/invoices', invoicesRoutes);
-app.use('/api/reports', reportsRoutes);
-app.use('/api/events', eventsRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

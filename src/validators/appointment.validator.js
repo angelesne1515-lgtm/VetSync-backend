@@ -24,7 +24,3 @@ export const updateAppointmentSchema = z
   .refine((data) => Object.keys(data).length > 0, {
     message: 'Debes enviar al menos un campo válido para actualizar',
   });
-
-export const updateAppointmentStatusSchema = z.object({
-  status: appointmentStatusEnum,
-});

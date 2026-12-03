@@ -21,8 +21,3 @@ export const updateMedicalRecordSchema = z
   .refine((data) => Object.keys(data).length > 0, {
     message: 'Debes enviar al menos un campo para actualizar',
   });
-
-export const medicalRecordsQuerySchema = z.object({
-  pet_id: z.coerce.number().int().positive().optional(),
-  appointment_id: z.coerce.number().int().positive().optional(),
-});

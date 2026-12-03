@@ -4,9 +4,7 @@ import { HttpError } from '../utils/http-error.js';
 const NOT_FOUND = 'Producto o servicio no encontrado';
 
 export const getProductsServices = async (req, res) => {
-  const { item_type } = req.validatedQuery;
   const items = await prisma.products_services.findMany({
-    where: item_type ? { item_type } : undefined,
     orderBy: { id: 'asc' },
   });
   res.status(200).json({ ok: true, data: items });

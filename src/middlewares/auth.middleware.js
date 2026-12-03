@@ -1,18 +1,10 @@
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 
-const readToken = (req, allowQuery) => {
+export const verifyToken = (req, res, next) => {
   const authHeader = req.headers.authorization;
-  if (authHeader?.startsWith('Bearer ')) return authHeader.slice(7);
-  // EventSource no permite enviar cabeceras, por eso SSE acepta ?token=
-  if (allowQuery && typeof req.query.token === 'string') return req.query.token;
-  return null;
-};
 
-const buildVerifier = (allowQuery) => (req, res, next) => {
-  const token = readToken(req, allowQuery);
-
-  if (!token) {
+  if (!authHeader?.startsWith('Bearer ')) {
     return res.status(401).json({
       ok: false,
       message: 'Token no proporcionado o formato inválido',
@@ -20,7 +12,7 @@ const buildVerifier = (allowQuery) => (req, res, next) => {
   }
 
   try {
-    req.user = jwt.verify(token, env.JWT_SECRET);
+    req.user = jwt.verify(authHeader.slice(7), env.JWT_SECRET);
     next();
   } catch {
     return res.status(401).json({
@@ -29,9 +21,6 @@ const buildVerifier = (allowQuery) => (req, res, next) => {
     });
   }
 };
-
-export const verifyToken = buildVerifier(false);
-export const verifyTokenForStream = buildVerifier(true);
 
 export const requireRole = (...allowedRoles) => (req, res, next) => {
   if (!req.user || !allowedRoles.includes(req.user.role)) {

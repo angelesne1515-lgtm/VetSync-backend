@@ -101,3 +101,17 @@ export const updateUser = async (req, res) => {
     data: serialize(user),
   });
 };
+
+export const deleteUser = async (req, res) => {
+  const { id } = req.params;
+
+  const current = await prisma.users.findUnique({ where: { id }, include: { roles: true } });
+  if (!current) throw new HttpError(404, 'Usuario no encontrado');
+  assertCanManageRole(req.user, current.roles.name);
+
+  if (id === req.user.id) throw new HttpError(400, 'No puedes eliminar tu propio usuario');
+
+  await prisma.users.delete({ where: { id } });
+
+  res.status(200).json({ ok: true, message: 'Usuario eliminado correctamente', id });
+};
