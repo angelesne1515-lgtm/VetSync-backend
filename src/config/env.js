@@ -7,6 +7,7 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(1, 'JWT_SECRET es obligatorio'),
   JWT_EXPIRES_IN: z.string().default('8h'),
   CORS_ORIGIN: z.string().optional(),
+  REDIS_URL: z.string().default('redis://localhost:6379'),
   NODE_ENV: z.string().default('development'),
   SMTP_HOST: z.string().min(1, 'SMTP_HOST es obligatorio'),
   SMTP_PORT: z.coerce.number().int().positive().default(587),

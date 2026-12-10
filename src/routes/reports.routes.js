@@ -11,17 +11,20 @@ import {
   incomeQuerySchema,
   pendingVaccinationsQuerySchema,
 } from '../validators/report.validator.js';
+import { cacheResponse } from '../middlewares/cache.middleware.js';
 
 const router = Router();
+const cache = cacheResponse('reports', 60);
 
 router.use(verifyToken);
 
-router.get('/top-services', requireRole(...ALL_ROLES), validateQuery(topServicesQuerySchema), getTopServicesReport);
-router.get('/income', requireRole('master', 'admin'), validateQuery(incomeQuerySchema), getIncomeReport);
+router.get('/top-services', requireRole(...ALL_ROLES), validateQuery(topServicesQuerySchema), cache, getTopServicesReport);
+router.get('/income', requireRole('master', 'admin'), validateQuery(incomeQuerySchema), cache, getIncomeReport);
 router.get(
   '/pending-vaccinations',
   requireRole(...ALL_ROLES),
   validateQuery(pendingVaccinationsQuerySchema),
+  cache,
   getPendingVaccinationsReport
 );
 

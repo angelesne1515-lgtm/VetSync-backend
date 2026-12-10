@@ -5,6 +5,7 @@ import { env } from '../config/env.js';
 import { HttpError } from '../utils/http-error.js';
 import { generateRandomPassword } from '../utils/password.js';
 import { sendNewPasswordEmail } from '../utils/mail.js';
+import { revokeToken } from '../utils/token-blacklist.js';
 
 export const login = async (req, res) => {
   const { email, password } = req.body;
@@ -53,25 +54,65 @@ export const login = async (req, res) => {
   });
 };
 
-export const me = async (req, res) => {
-  const user = await prisma.users.findUnique({
-    where: { id: req.user.id },
-    select: {
-      id: true,
-      first_name: true,
-      last_name: true,
-      email: true,
-      phone_number: true,
-      status: true,
-      last_login: true,
-      roles: { select: { name: true } },
-    },
-  });
+const profileSelect = {
+  id: true,
+  first_name: true,
+  last_name: true,
+  email: true,
+  phone_number: true,
+  status: true,
+  last_login: true,
+  roles: { select: { name: true } },
+};
 
+const serializeProfile = ({ roles, ...user }) => ({ ...user, role: roles.name });
+
+export const logout = async (req, res) => {
+  try {
+    await revokeToken(req.token, req.user.exp);
+  } catch {
+    throw new HttpError(503, 'No se pudo cerrar la sesión. Intenta de nuevo');
+  }
+  res.status(200).json({ ok: true, message: 'Sesión cerrada correctamente' });
+};
+
+export const me = async (req, res) => {
+  const user = await prisma.users.findUnique({ where: { id: req.user.id }, select: profileSelect });
   if (!user) throw new HttpError(404, 'Usuario no encontrado');
 
-  const { roles, ...rest } = user;
-  res.status(200).json({ ok: true, data: { ...rest, role: roles.name } });
+  res.status(200).json({ ok: true, data: serializeProfile(user) });
+};
+
+export const updateMe = async (req, res) => {
+  const user = await prisma.users.update({
+    where: { id: req.user.id },
+    data: { ...req.body, updated_at: new Date() },
+    select: profileSelect,
+  });
+
+  res.status(200).json({
+    ok: true,
+    message: 'Perfil actualizado correctamente',
+    data: serializeProfile(user),
+  });
+};
+
+export const changeMyPassword = async (req, res) => {
+  const { current_password, new_password } = req.body;
+
+  const user = await prisma.users.findUnique({ where: { id: req.user.id } });
+  if (!user) throw new HttpError(404, 'Usuario no encontrado');
+
+  if (!(await bcrypt.compare(current_password, user.password))) {
+    throw new HttpError(400, 'La contraseña actual no es correcta');
+  }
+
+  await prisma.users.update({
+    where: { id: user.id },
+    data: { password: await bcrypt.hash(new_password, 10), updated_at: new Date() },
+  });
+
+  res.status(200).json({ ok: true, message: 'Contraseña actualizada correctamente' });
 };
 
 export const forgotPassword = async (req, res) => {

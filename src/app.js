@@ -5,6 +5,8 @@ import morgan from 'morgan';
 import { z } from 'zod';
 import { env } from './config/env.js';
 import { prisma } from './config/prisma.js';
+import { isRedisReady } from './config/redis.js';
+import { globalLimiter } from './middlewares/rate-limit.middleware.js';
 import authRoutes from './routes/auth.routes.js';
 import usersRoutes from './routes/users.routes.js';
 import rolesRoutes from './routes/roles.routes.js';
@@ -30,10 +32,16 @@ app.use(helmet());
 app.use(cors({ origin: allowedOrigins?.length ? allowedOrigins : true }));
 app.use(morgan(env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 app.use(express.json({ limit: '1mb' }));
+app.use('/api', globalLimiter);
 
 app.get('/api/health', async (req, res) => {
   const [row] = await prisma.$queryRaw`SELECT NOW() AS server_time, current_database() AS db_name`;
-  res.status(200).json({ ok: true, message: 'Conexión exitosa con la base de datos', data: row });
+  res.status(200).json({
+    ok: true,
+    message: 'Conexión exitosa con la base de datos',
+    data: row,
+    redis: isRedisReady() ? 'conectado' : 'no disponible',
+  });
 });
 
 app.use('/api/auth', authRoutes);

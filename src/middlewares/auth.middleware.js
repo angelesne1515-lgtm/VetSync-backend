@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
+import { isTokenRevoked } from '../utils/token-blacklist.js';
 
 const readToken = (req, allowQuery) => {
   const authHeader = req.headers.authorization;
@@ -9,7 +10,7 @@ const readToken = (req, allowQuery) => {
   return null;
 };
 
-const buildVerifier = (allowQuery) => (req, res, next) => {
+const buildVerifier = (allowQuery) => async (req, res, next) => {
   const token = readToken(req, allowQuery);
 
   if (!token) {
@@ -19,15 +20,27 @@ const buildVerifier = (allowQuery) => (req, res, next) => {
     });
   }
 
+  let payload;
   try {
-    req.user = jwt.verify(token, env.JWT_SECRET);
-    next();
+    payload = jwt.verify(token, env.JWT_SECRET);
   } catch {
     return res.status(401).json({
       ok: false,
       message: 'Token inválido o expirado',
     });
   }
+
+  // Un token válido deja de servir si el usuario cerró sesión con él.
+  if (await isTokenRevoked(token)) {
+    return res.status(401).json({
+      ok: false,
+      message: 'La sesión fue cerrada. Inicia sesión de nuevo',
+    });
+  }
+
+  req.user = payload;
+  req.token = token;
+  next();
 };
 
 export const verifyToken = buildVerifier(false);

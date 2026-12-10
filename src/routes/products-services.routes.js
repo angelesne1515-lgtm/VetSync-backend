@@ -14,17 +14,20 @@ import {
   productsServicesQuerySchema,
 } from '../validators/product-service.validator.js';
 import { idParamSchema } from '../validators/common.validator.js';
+import { cacheResponse, invalidateCache } from '../middlewares/cache.middleware.js';
 
 const router = Router();
 const id = validateParams(idParamSchema);
 const managers = requireRole('master', 'admin');
+const cache = cacheResponse('products-services', 300);
+const refresh = invalidateCache('products-services', 'reports');
 
 router.use(verifyToken);
 
-router.get('/', requireRole(...ALL_ROLES), validateQuery(productsServicesQuerySchema), getProductsServices);
-router.get('/:id', requireRole(...ALL_ROLES), id, getProductServiceById);
-router.post('/', managers, validateBody(createProductServiceSchema), createProductService);
-router.patch('/:id', managers, id, validateBody(updateProductServiceSchema), updateProductService);
-router.delete('/:id', managers, id, deleteProductService);
+router.get('/', requireRole(...ALL_ROLES), validateQuery(productsServicesQuerySchema), cache, getProductsServices);
+router.get('/:id', requireRole(...ALL_ROLES), id, cache, getProductServiceById);
+router.post('/', managers, validateBody(createProductServiceSchema), refresh, createProductService);
+router.patch('/:id', managers, id, validateBody(updateProductServiceSchema), refresh, updateProductService);
+router.delete('/:id', managers, id, refresh, deleteProductService);
 
 export default router;
